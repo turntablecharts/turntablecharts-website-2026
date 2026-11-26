@@ -16,6 +16,7 @@ type Position = { row: number; col: number };
 type StoredProgress = {
   answers: Record<string, string>;
   elapsed: number;
+  startedAt?: number;
   completedAt?: number;
 };
 
@@ -52,12 +53,13 @@ const CrosswordGame: React.FC<Props> = ({ puzzle }) => {
   const [checkedCells, setCheckedCells] = useState<Set<string>>(new Set());
   const [revealsRemaining, setRevealsRemaining] = useState(maxReveals);
   const [elapsed, setElapsed] = useState(0);
+  const [startedAt, setStartedAt] = useState<number>();
   const [completedAt, setCompletedAt] = useState<number>();
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [scoreCardImage, setScoreCardImage] = useState<string | null>(null);
   const [isGeneratingCard, setIsGeneratingCard] = useState(false);
   const [notice, setNotice] = useState('');
-  const [hydrated, setHydrated] = useState(false);
+  const [hydratedKey, setHydratedKey] = useState('');
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const scoreCardRef = useRef<HTMLDivElement | null>(null);
   const storageKey = `ttc-crossword-progress:${puzzle.id}`;
@@ -86,45 +88,77 @@ const CrosswordGame: React.FC<Props> = ({ puzzle }) => {
   const isComplete = filledLetters === totalLetters && Object.entries(puzzle.cells).every(([key, cell]) => answers[key] === cell.answer);
 
   useEffect(() => {
+    setHydratedKey('');
+    const now = Date.now();
+    let start = now;
+    let end: number | undefined;
+    let restoredAnswers: Record<string, string> = {};
+    let remainingReveals = maxReveals;
     try {
       const stored = window.localStorage.getItem(storageKey);
       if (stored) {
         const parsed = JSON.parse(stored) as StoredProgress;
-        setAnswers(parsed.answers ?? {});
-        setElapsed(parsed.elapsed ?? 0);
-        setCompletedAt(parsed.completedAt);
+        if (parsed.answers && typeof parsed.answers === 'object' && !Array.isArray(parsed.answers)) {
+          restoredAnswers = Object.fromEntries(
+            Object.entries(parsed.answers).filter(([key, value]) =>
+              Boolean(puzzle.cells[key]) && typeof value === 'string' && /^[A-Z]$/.test(value)),
+          );
+        }
+        const savedElapsed = Number.isFinite(parsed.elapsed) && parsed.elapsed >= 0 ? parsed.elapsed : 0;
+        start = typeof parsed.startedAt === 'number' && Number.isFinite(parsed.startedAt)
+          ? parsed.startedAt
+          : now - savedElapsed * 1000;
+        end = typeof parsed.completedAt === 'number' && Number.isFinite(parsed.completedAt)
+          ? parsed.completedAt
+          : undefined;
       }
       const storedReveals = window.localStorage.getItem(revealStorageKey);
       if (storedReveals !== null) {
         const remaining = Number(storedReveals);
         if (Number.isInteger(remaining)) {
-          setRevealsRemaining(Math.max(0, Math.min(maxReveals, remaining)));
+          remainingReveals = Math.max(0, Math.min(maxReveals, remaining));
         }
       }
-    } catch {
-      window.localStorage.removeItem(storageKey);
-      window.localStorage.removeItem(revealStorageKey);
+    } catch (error) {
+      console.error('Could not restore crossword progress:', error);
+      setNotice('Could not restore saved progress on this device.');
     }
-    setHydrated(true);
-  }, [maxReveals, revealStorageKey, storageKey]);
+    setAnswers(restoredAnswers);
+    setStartedAt(start);
+    setCompletedAt(end);
+    setElapsed(Math.max(0, Math.floor(((end ?? now) - start) / 1000)));
+    setRevealsRemaining(remainingReveals);
+    setHydratedKey(storageKey);
+  }, [maxReveals, puzzle.cells, revealStorageKey, storageKey]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    window.localStorage.setItem(revealStorageKey, String(revealsRemaining));
-  }, [hydrated, revealStorageKey, revealsRemaining]);
+    if (hydratedKey !== storageKey || startedAt === undefined) return;
+    try {
+      const progress: StoredProgress = { answers, startedAt, elapsed, completedAt };
+      window.localStorage.setItem(storageKey, JSON.stringify(progress));
+      window.localStorage.setItem(revealStorageKey, String(revealsRemaining));
+    } catch (error) {
+      console.error('Could not save crossword progress:', error);
+      setNotice('Could not save progress on this device.');
+    }
+  }, [answers, completedAt, elapsed, hydratedKey, revealStorageKey, revealsRemaining, startedAt, storageKey]);
 
   useEffect(() => {
-    if (!hydrated || completedAt || isSubmitted) return undefined;
-    const timer = window.setInterval(() => setElapsed((current) => current + 1), 1000);
+    if (hydratedKey !== storageKey || startedAt === undefined || completedAt || isSubmitted) return undefined;
+    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    update();
+    const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
-  }, [completedAt, hydrated, isSubmitted]);
+  }, [completedAt, hydratedKey, isSubmitted, startedAt, storageKey]);
 
   useEffect(() => {
-    if (isComplete && !completedAt) {
-      setCompletedAt(Date.now());
+    if (hydratedKey === storageKey && isComplete && !completedAt) {
+      const now = Date.now();
+      setCompletedAt(now);
+      if (startedAt !== undefined) setElapsed(Math.max(0, Math.floor((now - startedAt) / 1000)));
       setNotice('Crossword complete. You cleared the charts.');
     }
-  }, [completedAt, isComplete]);
+  }, [completedAt, hydratedKey, isComplete, startedAt, storageKey]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -207,6 +241,7 @@ const CrosswordGame: React.FC<Props> = ({ puzzle }) => {
     setAnswers({});
     setCheckedCells(new Set());
     setElapsed(0);
+    setStartedAt(Date.now());
     setCompletedAt(undefined);
     setIsSubmitted(false);
     setScoreCardImage(null);

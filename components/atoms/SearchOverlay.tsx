@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import styled, { keyframes } from 'styled-components';
 import media from 'constants/MediaQuery';
-import { searchArtisteByQuery, searchSongByQuery } from 'utility/SearchApi/api';
+import { queryClient } from 'lib/react-query';
+import { getChartById, getChartCategories } from 'utility/ChartsApi/api';
+import { ChartsByCategoryResponse } from 'utility/ChartsApi/types';
+import { getNewsByPageNumber } from 'utility/NewsApi/api';
+import { NewsSummary } from 'utility/NewsApi/types';
+import { createNewsSlug } from 'utility/slug';
 
 interface Props {
   isOpen: boolean;
@@ -10,12 +16,11 @@ interface Props {
 
 const SearchOverlay: React.FC<Props> = ({ isOpen, onClose }) => {
   const [query, setQuery] = useState('');
-  const [artists, setArtists] = useState<string[]>([]);
-  const [songs, setSongs] = useState<string[]>([]);
+  const [charts, setCharts] = useState<ChartsByCategoryResponse[]>([]);
+  const [articles, setArticles] = useState<NewsSummary[]>([]);
   const [loading, setLoading] = useState(false);
-  const [hasSearched, setHasSearched] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auto-focus input, scroll lock & reset on open/close
   useEffect(() => {
@@ -25,10 +30,6 @@ const SearchOverlay: React.FC<Props> = ({ isOpen, onClose }) => {
     } else {
       document.body.style.overflow = '';
       setQuery('');
-      setArtists([]);
-      setSongs([]);
-      setHasSearched(false);
-      setLoading(false);
     }
     return () => { document.body.style.overflow = ''; };
   }, [isOpen]);
@@ -40,60 +41,107 @@ const SearchOverlay: React.FC<Props> = ({ isOpen, onClose }) => {
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setQuery(val);
-
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    if (!val.trim()) {
-      setArtists([]);
-      setSongs([]);
-      setHasSearched(false);
-      setLoading(false);
-      return;
-    }
-
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
     setLoading(true);
-    debounceRef.current = setTimeout(async () => {
-      setHasSearched(true);
+    setLoadError(false);
+    setCharts([]);
+    setArticles([]);
+
+    const loadSearchData = async () => {
       try {
-        const [artistRes, songRes] = await Promise.all([
-          searchArtisteByQuery(val),
-          searchSongByQuery(val),
+        const [chartResult, newsResult] = await Promise.allSettled([
+          queryClient.fetchQuery('search-chart-categories', () => getChartCategories().then((response) => response.data), {
+            staleTime: 300000,
+            retry: false,
+          }).then(async (data) => {
+            if (!Array.isArray(data)) throw new Error('Invalid chart categories response');
+            let nextCategory = 0;
+            let failed = false;
+            const loadNext = async () => {
+              while (active && nextCategory < data.length) {
+                const category = data[nextCategory++];
+                try {
+                  const chart = await queryClient.fetchQuery(['search-chart', category.id], async () => {
+                    const response = await getChartById(category.id);
+                    const result: unknown = response.data;
+                    if (result && typeof result === 'object' &&
+                      Object.getOwnPropertyDescriptor(result, 'payload')?.value === '') return null;
+                    const chart = response.data;
+                    if (!chart || !Array.isArray(chart.chartItems) || typeof chart.chartCategoryId !== 'number' ||
+                      chart.chartItems.some((item) => !item || typeof item.title !== 'string' || typeof item.artiste !== 'string')) {
+                      throw new Error(`Invalid chart response for category ${category.id}`);
+                    }
+                    return chart;
+                  }, { staleTime: 300000, retry: false });
+                  if (active && chart) setCharts((previous) => [...previous, chart]);
+                } catch (error) {
+                  failed = true;
+                  console.error('Failed to load a chart for search:', error);
+                }
+              }
+            };
+            await Promise.all(Array.from({ length: Math.min(3, data.length) }, loadNext));
+            return failed;
+          }),
+          queryClient.fetchQuery('search-recent-news', async () => {
+            const response = await getNewsByPageNumber(1);
+            if (!Array.isArray(response.data?.news) ||
+              response.data.news.some((article) => !article || typeof article.id !== 'number' || typeof article.title !== 'string')) {
+              throw new Error('Invalid news response');
+            }
+            return response.data.news;
+          }, { staleTime: 300000, retry: false }).then((news) => {
+            if (active) setArticles(news);
+          }),
         ]);
 
-        // Try multiple common response shapes
-        const extractList = (res: any): string[] => {
-          const d = res?.data;
-          if (Array.isArray(d)) return d;
-          if (Array.isArray(d?.data)) return d.data;
-          if (Array.isArray(d?.result)) return d.result;
-          if (Array.isArray(d?.results)) return d.results;
-          return [];
-        };
-
-        setArtists(extractList(artistRes));
-        setSongs(extractList(songRes));
-      } catch {
-        setArtists([]);
-        setSongs([]);
+        if (!active) return;
+        let failed = false;
+        if (chartResult.status === 'fulfilled') {
+          failed = chartResult.value;
+        } else {
+          failed = true;
+          console.error('Failed to load chart categories for search:', chartResult.reason);
+        }
+        if (newsResult.status === 'rejected') {
+          failed = true;
+          console.error('Failed to load articles for search:', newsResult.reason);
+        }
+        setLoadError(failed);
+      } catch (error) {
+        if (active) {
+          console.error('Failed to load search data:', error);
+          setLoadError(true);
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
-    }, 300);
+    };
+
+    void loadSearchData();
+    return () => { active = false; };
+  }, [isOpen]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setQuery(e.target.value);
   };
 
   const clearQuery = () => {
     setQuery('');
-    setArtists([]);
-    setSongs([]);
-    setHasSearched(false);
     inputRef.current?.focus();
   };
 
-  const hasResults = artists.length > 0 || songs.length > 0;
-  const noResults = hasSearched && !loading && !hasResults && query.trim();
+  const term = query.trim().toLocaleLowerCase();
+  const chartMatches = term ? charts.flatMap((chart) =>
+    chart.chartItems
+      .filter((item) => item.title.toLocaleLowerCase().includes(term) || item.artiste.toLocaleLowerCase().includes(term))
+      .map((item) => ({ chart, item }))
+  ) : [];
+  const articleMatches = term ? articles.filter((article) => article.title.toLocaleLowerCase().includes(term)) : [];
+  const hasResults = chartMatches.length > 0 || articleMatches.length > 0;
+  const noResults = !!term && !loading && !hasResults && !loadError;
 
   if (!isOpen) return null;
 
@@ -116,7 +164,8 @@ const SearchOverlay: React.FC<Props> = ({ isOpen, onClose }) => {
             ref={inputRef}
             value={query}
             onChange={handleChange}
-            placeholder="Search artists, songs..."
+            placeholder="Search artists, songs, articles..."
+            aria-label="Search artists, songs and articles"
             autoComplete="off"
             spellCheck={false}
           />
@@ -138,10 +187,10 @@ const SearchOverlay: React.FC<Props> = ({ isOpen, onClose }) => {
         {/* ── Results ── */}
         <Results>
           {!query && (
-            <Hint>Start typing to search artists and songs across the charts…</Hint>
+            <Hint>Search the latest charts and 12 most recent articles.</Hint>
           )}
 
-          {loading && (
+          {term && loading && (
             <LoadingState>
               <Spinner />
               <span>Searching…</span>
@@ -156,49 +205,40 @@ const SearchOverlay: React.FC<Props> = ({ isOpen, onClose }) => {
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
-              <p>No results for <strong>&quot;{query}&quot;</strong></p>
-              <span>Try a different search term</span>
+              <p>No chart or article matches for <strong>&quot;{query}&quot;</strong></p>
+              <span>Try a different term. Search covers the latest charts and 12 most recent articles.</span>
             </EmptyState>
           )}
 
-          {!loading && artists.length > 0 && (
+          {term && loadError && (
+            <Hint>Some charts or articles could not be loaded. Results may be incomplete; reopen search to retry.</Hint>
+          )}
+          {chartMatches.length > 0 && (
             <Section>
-              <SectionLabel>ARTISTS</SectionLabel>
-              {artists.map((artist, i) => (
-                <ResultItem key={i}>
-                  <ResultIconWrap>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" strokeWidth="2"
-                      strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
-                  </ResultIconWrap>
-                  <ResultText>{artist}</ResultText>
-                </ResultItem>
+              <SectionLabel>CHART RESULTS</SectionLabel>
+              {chartMatches.map(({ chart, item }) => (
+                <Link key={`${chart.chartCategoryId}-${item.id}`} href={`/charts/${chart.chartCategoryId}`} passHref>
+                  <ResultLink onClick={onClose}>
+                    <ResultText>{item.title} — {item.artiste}<ResultDetail>{chart.category} · #{item.rank}</ResultDetail></ResultText>
+                  </ResultLink>
+                </Link>
               ))}
             </Section>
           )}
 
-          {!loading && songs.length > 0 && (
+          {articleMatches.length > 0 && (
             <Section>
-              <SectionLabel>SONGS</SectionLabel>
-              {songs.map((song, i) => (
-                <ResultItem key={i}>
-                  <ResultIconWrap>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" strokeWidth="2"
-                      strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M9 18V5l12-2v13" />
-                      <circle cx="6" cy="18" r="3" />
-                      <circle cx="18" cy="16" r="3" />
-                    </svg>
-                  </ResultIconWrap>
-                  <ResultText>{song}</ResultText>
-                </ResultItem>
+              <SectionLabel>RECENT ARTICLES</SectionLabel>
+              {articleMatches.map((article) => (
+                <Link key={article.id} href={`/news/${createNewsSlug(article.id, article.title)}`} passHref>
+                  <ResultLink onClick={onClose}>
+                    <ResultText>{article.title}<ResultDetail>Read article</ResultDetail></ResultText>
+                  </ResultLink>
+                </Link>
               ))}
             </Section>
           )}
+
         </Results>
       </Panel>
     </Backdrop>
@@ -383,13 +423,14 @@ const SectionLabel = styled.p`
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 `;
 
-const ResultItem = styled.div`
+const ResultLink = styled.a`
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 8px;
   border-radius: 8px;
-  cursor: default;
+  cursor: pointer;
+  text-decoration: none;
   transition: background 0.15s;
 
   &:hover {
@@ -397,21 +438,16 @@ const ResultItem = styled.div`
   }
 `;
 
-const ResultIconWrap = styled.div`
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.07);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 255, 255, 0.5);
-  flex-shrink: 0;
-`;
-
 const ResultText = styled.span`
   font-family: 'Work Sans', sans-serif;
   font-size: 0.95rem;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.85);
+`;
+
+const ResultDetail = styled.span`
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.5);
 `;

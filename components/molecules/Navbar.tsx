@@ -10,12 +10,22 @@ import Theme from 'constants/Theme';
 import Typography from 'components/atoms/typography';
 import { useRouter } from 'next/router';
 import media from 'constants/MediaQuery';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import NavHover from 'assets/icons/navHover.svg';
 
 const Navbar = ({ onSearchOpen }: { onSearchOpen?: () => void }) => {
   const router = useRouter();
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 1200px)');
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setIsMobileNavOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
+
   return (
     <NavbarStyling pathname={router.pathname}>
       <div onClick={() => isMobileNavOpen && setIsMobileNavOpen(false)} className="logo">
@@ -82,8 +92,15 @@ const Navbar = ({ onSearchOpen }: { onSearchOpen?: () => void }) => {
             <NavHover className="nav_glow" />
           </a>
         </Link>
+        <Link href="/games">
+          <a className={`menus_menu games_link ${router.pathname.startsWith('/games') ? 'active' : ''}`}>
+            <Typography.Text className="menus_text" fontType="HostGrotesk" weight="semiBold">
+              GAMES
+            </Typography.Text>
+          </a>
+        </Link>
       </nav>
-      <div className={`mobile_menus ${isMobileNavOpen ? 'open' : ''}`}>
+      <div id="mobile-navigation" className={`mobile_menus ${isMobileNavOpen ? 'open' : ''}`}>
         <nav className="menuContainer">
           <Link className="mobile_menu" href="/charts">
             <a
@@ -170,6 +187,16 @@ const Navbar = ({ onSearchOpen }: { onSearchOpen?: () => void }) => {
               </Typography.Text>
             </a>
           </Link>
+          <Link href="/games">
+            <a
+              onClick={() => setIsMobileNavOpen(false)}
+              className={`games_link ${router.pathname.startsWith('/games') ? 'active' : ''}`}
+            >
+              <Typography.Text level="regular" fontType="HostGrotesk" weight="semiBold">
+                GAMES
+              </Typography.Text>
+            </a>
+          </Link>
         </nav>
         <div className="mobile_socials">
           <a href="https://www.instagram.com/turntablecharts/" target="_blank" rel="noreferrer" aria-label="Instagram">
@@ -190,17 +217,27 @@ const Navbar = ({ onSearchOpen }: { onSearchOpen?: () => void }) => {
       <div className="socials">
         <button
           aria-label="Search"
-          onClick={() => onSearchOpen?.()}
+          onClick={() => {
+            setIsMobileNavOpen(false);
+            onSearchOpen?.();
+          }}
           style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex' }}
         >
           <TTCIconSearch className="socials_icon" />
         </button>
       </div>
-      <div onClick={() => setIsMobileNavOpen(!isMobileNavOpen)} className={`hamburger ${isMobileNavOpen ? 'open' : ''}`}>
+      <button
+        type="button"
+        aria-label={isMobileNavOpen ? 'Close navigation' : 'Open navigation'}
+        aria-expanded={isMobileNavOpen}
+        aria-controls="mobile-navigation"
+        onClick={() => setIsMobileNavOpen((open) => !open)}
+        className={`hamburger ${isMobileNavOpen ? 'open' : ''}`}
+      >
         <span className="top"></span>
         <span className="middle"></span>
         <span className="bottom"></span>
-      </div>
+      </button>
     </NavbarStyling>
   );
 };
@@ -262,7 +299,8 @@ const NavbarStyling = styled.div<{ pathname: string }>`
     
   .menus {
     display: flex;
-    gap: 50px;
+    align-items: center;
+    gap: clamp(15px, 1.5vw, 30px);
     position: relative;
     z-index: 1001;
 
@@ -270,7 +308,7 @@ const NavbarStyling = styled.div<{ pathname: string }>`
       gap: 28px;
     `}
 
-    ${media.tablet`
+    ${media.navbar`
       display: none;
     `}
 
@@ -283,6 +321,7 @@ const NavbarStyling = styled.div<{ pathname: string }>`
       position: relative;
       z-index: 1003;
       padding-bottom: 6px;
+      white-space: nowrap;
 
       /* SVG glow underline */
       .nav_glow {
@@ -315,6 +354,18 @@ const NavbarStyling = styled.div<{ pathname: string }>`
       transition: color 0.3s ease;
       pointer-events: none;
     }
+
+    a.games_link {
+      padding: 10px 18px;
+      border: 1px solid ${Theme.colorPalette.white};
+      border-radius: 60px;
+      transition: border-color 0.3s ease, background 0.3s ease;
+
+      &:hover, &.active {
+        border-color: ${Theme.colorPalette.ttcOrange};
+        background: rgba(241, 146, 12, 0.12);
+      }
+    }
   }
   .socials {
     &_icon {
@@ -325,8 +376,8 @@ const NavbarStyling = styled.div<{ pathname: string }>`
         color: ${Theme.colorPalette.ttcYellow};
       }
     }
-    ${media.tablet`
-      display: none;
+    ${media.navbar`
+      margin-left: auto;
     `}
   }
 
@@ -337,8 +388,12 @@ const NavbarStyling = styled.div<{ pathname: string }>`
     flex-direction: column;
     justify-content: space-around;
     cursor: pointer;
-    ${media.tablet`
+    padding: 0;
+    border: 0;
+    background: transparent;
+    ${media.navbar`
       display: flex;
+      margin-left: 24px;
     `}
     .top,
     .middle,
@@ -368,7 +423,7 @@ const NavbarStyling = styled.div<{ pathname: string }>`
     display: none;
   }
 
-  ${media.tablet`
+  ${media.navbar`
     .mobile_menus {
       position: fixed;
       left: 0;
@@ -378,11 +433,13 @@ const NavbarStyling = styled.div<{ pathname: string }>`
       background-color: #000000;
       box-shadow: inset 0 0 18.3px #FF9500;
       backdrop-filter: blur(5px);
-      padding: 60px 0px;
+      padding: 90px 24px 32px;
       text-align: center;
       display: flex;
       flex-direction: column;
-      justify-content: center;
+      justify-content: safe center;
+      gap: 32px;
+      overflow-y: auto;
       transform: translateX(100%);
       transition: transform 0.7s ease-in-out, visibility 0s 0.7s;
       visibility: hidden;
@@ -391,18 +448,44 @@ const NavbarStyling = styled.div<{ pathname: string }>`
       .menuContainer {
         display: flex;
         flex-direction: column;
-        gap: 55px;
+        gap: clamp(18px, 4vh, 40px);
         align-items: center;
-        width:
+        flex-shrink: 0;
+
+        a {
+          color: rgba(255, 255, 255, 0.7);
+          transition: color 0.2s;
+
+          &:hover, &.active { color: white; }
+        }
+
+        a.games_link {
+          padding: 10px 24px;
+          border: 1px solid ${Theme.colorPalette.white};
+          border-radius: 60px;
+
+          &:hover, &.active {
+            border-color: ${Theme.colorPalette.ttcOrange};
+          }
+        }
+      }
+
+      .mobile_socials {
+        display: flex;
+        justify-content: center;
+        gap: 24px;
+        flex-shrink: 0;
+
+        a {
           color: rgba(255, 255, 255, 0.7);
           transition: color 0.2s;
 
           &:hover { color: white; }
+        }
 
-          svg, .socials_icon {
-            width: 24px;
-            height: 24px;
-          }
+        .socials_icon {
+          width: 24px;
+          height: 24px;
         }
       }
     }

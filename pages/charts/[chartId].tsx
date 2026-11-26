@@ -368,12 +368,20 @@ const SingleChartPageStyling = styled.div`
           }
         `}
 
-        .date-text {
-         
+        .datepicker {
+          width: auto;
 
-          /* Hide the text input — keep only the icon button */
+          .MuiInputBase-root {
+            height: 40px;
+          }
+
           input {
-            display: none;
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            opacity: 0;
+            pointer-events: none;
           }
 
           /* Hide the outline border */

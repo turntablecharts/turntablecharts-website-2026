@@ -26,7 +26,7 @@ const decodeBase64UTF8 = (base64String: string): string => {
 };
 
 const requestResponseHandler = (response: any) => {
-  if (response.data && typeof response.data.payload === 'string') {
+  if (response.data && typeof response.data.payload === 'string' && response.data.payload !== '') {
     try {
       const decodedData = decodeBase64UTF8(response.data.payload);
       response.data = JSON.parse(decodedData);

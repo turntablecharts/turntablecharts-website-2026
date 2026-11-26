@@ -24,6 +24,7 @@ const media = {
   mobile: mediaQuery`max-width: 480px`, // mobile
   mobileLarge: mediaQuery`max-width: 700px`, // mobile (surface duo)
   tablet: mediaQuery`max-width: 768px`, // tablets
+  navbar: mediaQuery`width < 1200px`,
   smallDesktop: mediaQuery`max-width: 1024px`, // tablets landscape, small desktops
   print: mediaQuery`print`,
   query1050: mediaQuery`max-width: 1050px`,

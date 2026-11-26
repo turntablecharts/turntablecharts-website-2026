@@ -90,7 +90,7 @@ export default function CustomDay({
         }}
         renderDay={renderWeekPickerDay}
         renderInput={(params) => (
-          <TextField className="date-text" {...params} />
+          <TextField {...params} inputProps={{ ...params.inputProps, tabIndex: -1 }} />
         )}
         maxDate={endOfWeek(mostRecentWeek!, { weekStartsOn: 5 })}
         // inputFormat="'Week of' MMM d"
