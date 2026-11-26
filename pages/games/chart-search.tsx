@@ -166,9 +166,33 @@ const ChartSearch = ({ chart }: Props) => {
           <>
             <div className="topline">
               <div><span className="eyebrow">This round</span><h2>{isBreak ? 'Round complete' : 'Find chart answers'}</h2></div>
-              <button type="button" className="outline" onClick={() => setHelpOpen(!helpOpen)} aria-expanded={helpOpen}>How to play</button>
+              <button type="button" className="outline" onClick={() => setHelpOpen(!helpOpen)} aria-expanded={helpOpen} aria-controls="chart-search-instructions">How to play</button>
             </div>
-            {helpOpen && <div className="instructions">Find song titles and artiste names from the current Top 100. Tap touching letters, including diagonals, without repeating a tile, then submit. Or type the complete answer and press Enter. Only letters count: spaces, numbers and punctuation are ignored. Answers have at least four letters. The bonus clue is worth 10 extra points. Use the rotate button or press Space when the input is not focused. Everyone using the same chart gets the same board for three minutes, followed by a 30-second break. Your score is saved on this device.</div>}
+            {helpOpen && (
+              <section id="chart-search-instructions" className="instructions" aria-label="How to play Chart Search">
+                <h2>How to play</h2>
+                <p>Find song titles and artiste names from the current Official Nigeria Top 100.</p>
+                <div className="instruction_grid">
+                  <div>
+                    <h3>Find answers</h3>
+                    <p>Tap touching letters, including diagonals, without using a tile twice. Submit your selection, or type the answer and press Enter.</p>
+                    <p>Answers must have at least four letters. Spaces, numbers and punctuation are ignored.</p>
+                  </div>
+                  <div>
+                    <h3>Score points</h3>
+                    <p>Longer answers earn more points. Solve the bonus clue for an extra 10 points.</p>
+                  </div>
+                  <div>
+                    <h3>Watch the clock</h3>
+                    <p>Each board lasts three minutes, followed by a 30-second break. Players using the same chart get the same board.</p>
+                  </div>
+                  <div>
+                    <h3>Useful tips</h3>
+                    <p>Rotate the board with the button, or press Space when the answer field isn’t focused. Your score is saved on this device.</p>
+                  </div>
+                </div>
+              </section>
+            )}
             <div className="layout">
               <section className="board_panel" aria-label="Chart Search board">
                 <div className="board_header">
@@ -226,6 +250,12 @@ const Page = styled.main`
   .outline, .rotate { border: 1px solid #555; background: transparent; color: white; border-radius: 30px; padding: 10px 16px; }
   .rotate { border-radius: 8px; font-size: 1.4rem; padding: 4px 12px; }
   .instructions, .unavailable { background: #191919; border: 1px solid #333; border-radius: 12px; padding: 20px; color: #ccc; line-height: 1.7; margin-bottom: 24px; }
+  .instructions h2 { color: #fff; font-size: 1.15rem; margin-bottom: 8px; }
+  .instructions > p { margin-bottom: 20px; }
+  .instruction_grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; }
+  .instruction_grid h3 { color: ${Theme.colorPalette.ttcOrange}; font-size: .75rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; }
+  .instruction_grid p { font-size: .9rem; }
+  .instruction_grid p + p { margin-top: 8px; }
   .layout { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 48px; align-items: start; }
   .board_panel { border: 1px solid #343434; border-radius: 12px; padding: 22px; background: #171717; }
   .board_header { margin-bottom: 18px; }
@@ -261,5 +291,6 @@ const Page = styled.main`
     .layout { grid-template-columns: 1fr; gap: 36px; }
     .board_panel { padding: 14px; }
     .topline h2 { font-size: 1.1rem; }
+    .instruction_grid { grid-template-columns: 1fr; gap: 18px; }
   `}
 `;
