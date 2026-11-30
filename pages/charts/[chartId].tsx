@@ -92,7 +92,7 @@ export const getStaticProps: GetStaticProps = async (context) => {
       props: {
         chartData: [],
       },
-      revalidate: 1800,
+      revalidate: 10,
     };
   }
 
@@ -229,7 +229,8 @@ const SingleChartPage: React.FC<{
     handleChange(next);
   };
 
-  const videosToPlay = currentChart.chartItems.slice(0, 10);
+  const chartItems = currentChart.chartItems ?? [];
+  const videosToPlay = chartItems.slice(0, 10);
   const videoToPlayIds = videosToPlay.map((video) => {
     if (!video.musicLink.includes('youtube')) return '';
     if (!video.musicLink.includes('v=')) return '';
@@ -245,7 +246,7 @@ const SingleChartPage: React.FC<{
   };
 
   const tableData = resolveUserTypeToTableData(
-    currentChart.chartItems.sort((a, b) => a.rank - b.rank),
+    [...chartItems].sort((a, b) => a.rank - b.rank),
     (cur) => ({
       rank: (
         <div className="center">
@@ -288,7 +289,7 @@ const SingleChartPage: React.FC<{
               <button type="button" className="arrow_btn" onClick={() => selectYear(currentYear - 1)} disabled={yearLoading || currentYear <= 1900} aria-label="Previous year">
                 <LeftArrow />
               </button>
-              <div className="date_container">
+              <div className="date_container year_container">
                 <MyDatePicker
                   yearOnly
                   disabled={yearLoading}
@@ -484,6 +485,27 @@ const SingleChartPageStyling = styled.div`
 
           svg {
             color: #ffffffff;
+          }
+        }
+      }
+      .date_container.year_container {
+        justify-content: center;
+        gap: 4px;
+        min-width: 150px;
+        padding: 10px 20px;
+
+        .datepicker {
+          flex: 0 0 auto;
+          width: 44px;
+
+          .MuiInputBase-root {
+            width: 44px;
+            padding: 0;
+            justify-content: center;
+          }
+
+          .MuiInputAdornment-root {
+            margin: 0;
           }
         }
       }
