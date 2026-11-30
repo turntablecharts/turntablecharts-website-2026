@@ -68,9 +68,21 @@ export const getStaticProps: GetStaticProps = async (context) => {
     const response = await getChartById(chartId as string);
 
     if (response.data) {
+      let isYearEnd = /end of the year|year.end/i.test(response.data.category || '');
+      try {
+        const categories = await getChartCategories();
+        const category = categories.data.find((item) => item.id === response.data.chartCategoryId);
+        if (category) {
+          isYearEnd = /^year[\s-]*end charts$/i.test(category.heading.trim());
+        }
+      } catch (error) {
+        console.error('Unable to load chart categories:', error);
+      }
+
       return {
         props: {
           chartData: response.data,
+          isYearEnd,
         },
         revalidate: 1800,
       };
@@ -122,13 +134,25 @@ const getDateByWeekIndex = (index: string, year: number) => {
 
 const SingleChartPage: React.FC<{
   chartData: ChartsByCategoryResponse;
-}> = ({ chartData }) => {
+  isYearEnd?: boolean;
+}> = ({ chartData, isYearEnd = false }) => {
   const [value] = React.useState<Date | null>(
     chartData.weekNumber ? getDateByWeekIndex(chartData.weekNumber?.toString(), new Date(chartData.dateCreated).getFullYear()) : new Date(),
   );
 
   const [changedWeek, setChangedWeek] = React.useState<{ year: number; week: number }>();
   const [changedWeekChart, setChangedWeekChart] = React.useState<ChartsByCategoryResponse>();
+  const [yearChart, setYearChart] = React.useState<ChartsByCategoryResponse>();
+  const [requestedYear, setRequestedYear] = React.useState<{ year: number; categoryId: number }>();
+  const [yearLoading, setYearLoading] = React.useState(false);
+  const [yearError, setYearError] = React.useState('');
+
+  useEffect(() => {
+    setYearChart(undefined);
+    setRequestedYear(undefined);
+    setYearLoading(false);
+    setYearError('');
+  }, [chartData]);
 
   useEffect(() => {
     if (changedWeek) {
@@ -140,7 +164,47 @@ const SingleChartPage: React.FC<{
     }
   }, [changedWeek, chartData.chartCategoryId]);
 
-  const currentChart = changedWeekChart || chartData;
+  useEffect(() => {
+    if (!isYearEnd || requestedYear === undefined || requestedYear.categoryId !== chartData.chartCategoryId) return;
+
+    let active = true;
+    setYearLoading(true);
+    setYearError('');
+    const year = requestedYear.year;
+    const fetchYear = () => getChartByIdAndWeekNumber(chartData.chartCategoryId, chartData.weekNumber, year);
+    fetchYear()
+      .catch(() => fetchYear())
+      .then(({ data }) => {
+        if (!active) return;
+        if (!data || !Array.isArray(data.chartItems) || new Date(data.dateCreated).getFullYear() !== year) {
+          setYearError(`No chart is available for ${year}.`);
+          return;
+        }
+        setYearChart(data);
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.error('Unable to load year-end chart:', error);
+        setYearError(`Unable to load the chart for ${year}. Please try again.`);
+      })
+      .finally(() => {
+        if (active) setYearLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isYearEnd, requestedYear, chartData.chartCategoryId, chartData.weekNumber]);
+
+  const currentChart = (isYearEnd ? (yearChart?.chartCategoryId === chartData.chartCategoryId ? yearChart : undefined) : changedWeekChart) || chartData;
+  const currentYear = new Date(currentChart.dateCreated).getFullYear();
+  const latestYear = new Date(chartData.dateCreated).getFullYear();
+
+  const selectYear = (year: number) => {
+    if (year === currentYear || year > latestYear || year < 1900 || yearLoading) return;
+    setYearError('');
+    setRequestedYear({ year, categoryId: chartData.chartCategoryId });
+  };
 
   const handleChange = (newValue: Date | null) => {
     if (newValue) {
@@ -218,7 +282,33 @@ const SingleChartPage: React.FC<{
         <Typography.Heading fontType="Nohemi" level={1} weight="black" className='heading'>
           {colourLastWords(currentChart.category)}
         </Typography.Heading>
-        {currentChart.weekNumber && (
+        {isYearEnd && currentChart.weekNumber ? (
+          <>
+            <div className="date_wrapper">
+              <button type="button" className="arrow_btn" onClick={() => selectYear(currentYear - 1)} disabled={yearLoading || currentYear <= 1900} aria-label="Previous year">
+                <LeftArrow />
+              </button>
+              <div className="date_container">
+                <MyDatePicker
+                  yearOnly
+                  disabled={yearLoading}
+                  mostRecentWeek={new Date(latestYear, 11, 31)}
+                  value={new Date(currentYear, 0, 1)}
+                  handleChange={(date) => {
+                    if (date && !isNaN(date.getTime())) selectYear(date.getFullYear());
+                  }}
+                />
+                <Typography.Text style={{ color: Theme.colorPalette.white }} fontType="WorkSans" level="large" weight="semiBold">
+                  {currentYear}
+                </Typography.Text>
+              </div>
+              <button type="button" className="arrow_btn arrow_right" onClick={() => selectYear(currentYear + 1)} disabled={yearLoading || currentYear >= latestYear} aria-label="Next year">
+                <LeftArrow />
+              </button>
+            </div>
+            {yearError && <div role="alert">{yearError}</div>}
+          </>
+        ) : !isYearEnd && currentChart.weekNumber ? (
           <div className="date_wrapper">
             <span className="arrow_btn arrow_left" onClick={handlePrevWeek}>
               <LeftArrow />
@@ -250,7 +340,7 @@ const SingleChartPage: React.FC<{
               <LeftArrow />
             </span>
           </div>
-        )}
+        ) : null}
       </div>
       {/* Video Modal */}
       {modalOpen && vidToPlay && (
@@ -270,7 +360,7 @@ const SingleChartPage: React.FC<{
         </div>
       )}
       <div className="page_table">
-        <TableContentLayout columns={CHART_HEADER} data={tableData} />
+        {yearLoading ? <div className="chart_spinner" role="status" aria-label="Loading chart" /> : <TableContentLayout columns={CHART_HEADER} data={tableData} />}
       </div>
     </SingleChartPageStyling>
   );
@@ -331,6 +421,9 @@ const SingleChartPageStyling = styled.div`
         display: flex;
         align-items: center;
         justify-content: center;
+        border: 0;
+        padding: 0;
+        background: transparent;
         cursor: pointer;
         opacity: 0.85;
         transition: opacity 0.2s ease;
@@ -339,7 +432,7 @@ const SingleChartPageStyling = styled.div`
           opacity: 1;
         }
 
-        &.disabled {
+        &.disabled, &:disabled {
           opacity: 0.25;
           cursor: not-allowed;
           pointer-events: none;
@@ -488,6 +581,29 @@ const SingleChartPageStyling = styled.div`
 
   .page_table {
     padding: 24px 0 60px;
+  }
+
+  .chart_spinner {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 40vh;
+
+    &::after {
+      content: '';
+      width: 44px;
+      height: 44px;
+      border: 4px solid rgba(255, 255, 255, 0.2);
+      border-top-color: ${Theme.colorPalette.ttcYellow};
+      border-radius: 50%;
+      animation: chart-spin 0.8s linear infinite;
+    }
+  }
+
+  @keyframes chart-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 `;
 

@@ -44,10 +44,14 @@ export default function CustomDay({
   value,
   handleChange,
   mostRecentWeek,
+  yearOnly = false,
+  disabled = false,
 }: {
   value: Date | null;
   mostRecentWeek: Date | null;
   handleChange: (Date: Date | null) => void;
+  yearOnly?: boolean;
+  disabled?: boolean;
 }) {
   // const [value, setValue] = React.useState<Date | null>(new Date());
 
@@ -85,14 +89,16 @@ export default function CustomDay({
         // label="Week picker"
         className="datepicker"
         value={value}
+        disabled={disabled}
+        {...(yearOnly ? { views: ["year" as const], openTo: "year" as const, inputFormat: "yyyy" } : {})}
         onChange={(newValue) => {
           handleChange(newValue);
         }}
-        renderDay={renderWeekPickerDay}
+        renderDay={yearOnly ? undefined : renderWeekPickerDay}
         renderInput={(params) => (
           <TextField {...params} inputProps={{ ...params.inputProps, tabIndex: -1 }} />
         )}
-        maxDate={endOfWeek(mostRecentWeek!, { weekStartsOn: 5 })}
+        maxDate={yearOnly ? mostRecentWeek! : endOfWeek(mostRecentWeek!, { weekStartsOn: 5 })}
         // inputFormat="'Week of' MMM d"
         // mask=""
         PopperProps={{
