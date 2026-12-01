@@ -141,35 +141,61 @@ const SingleChartPage: React.FC<{
   );
 
   const [changedWeek, setChangedWeek] = React.useState<{ year: number; week: number }>();
+  const [requestedWeek, setRequestedWeek] = React.useState<{ year: number; week: number; categoryId: number }>();
   const [changedWeekChart, setChangedWeekChart] = React.useState<ChartsByCategoryResponse>();
+  const [weekLoading, setWeekLoading] = React.useState(false);
   const [yearChart, setYearChart] = React.useState<ChartsByCategoryResponse>();
   const [requestedYear, setRequestedYear] = React.useState<{ year: number; categoryId: number }>();
   const [yearLoading, setYearLoading] = React.useState(false);
-  const [yearError, setYearError] = React.useState('');
+  const [chartError, setChartError] = React.useState('');
 
   useEffect(() => {
+    setChangedWeek(undefined);
+    setChangedWeekChart(undefined);
+    setRequestedWeek(undefined);
+    setWeekLoading(false);
     setYearChart(undefined);
     setRequestedYear(undefined);
     setYearLoading(false);
-    setYearError('');
+    setChartError('');
   }, [chartData]);
 
   useEffect(() => {
-    if (changedWeek) {
-      getChartByIdAndWeekNumber(chartData.chartCategoryId, changedWeek.week, changedWeek.year).then(({ data }) => {
-        if (data.chartItems) {
-          setChangedWeekChart(data);
+    if (isYearEnd || !requestedWeek || requestedWeek.categoryId !== chartData.chartCategoryId) return;
+
+    let active = true;
+    setWeekLoading(true);
+    setChartError('');
+    getChartByIdAndWeekNumber(chartData.chartCategoryId, requestedWeek.week, requestedWeek.year)
+      .then(({ data }) => {
+        if (!active) return;
+        if (!data || !Array.isArray(data.chartItems)) {
+          setChartError('No chart is available for the selected week.');
+          return;
         }
+        setChangedWeekChart(data);
+        setChangedWeek({ week: requestedWeek.week, year: requestedWeek.year });
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.error('Unable to load weekly chart:', error);
+        setChartError('Unable to load the chart for the selected week. Please try again.');
+      })
+      .finally(() => {
+        if (active) setWeekLoading(false);
       });
-    }
-  }, [changedWeek, chartData.chartCategoryId]);
+
+    return () => {
+      active = false;
+    };
+  }, [isYearEnd, requestedWeek, chartData.chartCategoryId]);
 
   useEffect(() => {
     if (!isYearEnd || requestedYear === undefined || requestedYear.categoryId !== chartData.chartCategoryId) return;
 
     let active = true;
     setYearLoading(true);
-    setYearError('');
+    setChartError('');
     const year = requestedYear.year;
     const fetchYear = () => getChartByIdAndWeekNumber(chartData.chartCategoryId, chartData.weekNumber, year);
     fetchYear()
@@ -177,7 +203,7 @@ const SingleChartPage: React.FC<{
       .then(({ data }) => {
         if (!active) return;
         if (!data || !Array.isArray(data.chartItems) || new Date(data.dateCreated).getFullYear() !== year) {
-          setYearError(`No chart is available for ${year}.`);
+          setChartError(`No chart is available for ${year}.`);
           return;
         }
         setYearChart(data);
@@ -185,7 +211,7 @@ const SingleChartPage: React.FC<{
       .catch((error) => {
         if (!active) return;
         console.error('Unable to load year-end chart:', error);
-        setYearError(`Unable to load the chart for ${year}. Please try again.`);
+        setChartError(`Unable to load the chart for ${year}. Please try again.`);
       })
       .finally(() => {
         if (active) setYearLoading(false);
@@ -196,19 +222,20 @@ const SingleChartPage: React.FC<{
     };
   }, [isYearEnd, requestedYear, chartData.chartCategoryId, chartData.weekNumber]);
 
-  const currentChart = (isYearEnd ? (yearChart?.chartCategoryId === chartData.chartCategoryId ? yearChart : undefined) : changedWeekChart) || chartData;
+  const currentChart = (isYearEnd ? (yearChart?.chartCategoryId === chartData.chartCategoryId ? yearChart : undefined) : (changedWeekChart?.chartCategoryId === chartData.chartCategoryId ? changedWeekChart : undefined)) || chartData;
   const currentYear = new Date(currentChart.dateCreated).getFullYear();
   const latestYear = new Date(chartData.dateCreated).getFullYear();
 
   const selectYear = (year: number) => {
     if (year === currentYear || year > latestYear || year < 1900 || yearLoading) return;
-    setYearError('');
+    setChartError('');
     setRequestedYear({ year, categoryId: chartData.chartCategoryId });
   };
 
   const handleChange = (newValue: Date | null) => {
-    if (newValue) {
-      setChangedWeek({ year: new Date(newValue).getFullYear(), week: getWeek(newValue, { weekStartsOn: 5 }) });
+    if (newValue && !isNaN(newValue.getTime()) && !weekLoading) {
+      setChartError('');
+      setRequestedWeek({ year: newValue.getFullYear(), week: getWeek(newValue, { weekStartsOn: 5 }), categoryId: chartData.chartCategoryId });
     }
   };
 
@@ -307,15 +334,15 @@ const SingleChartPage: React.FC<{
                 <LeftArrow />
               </button>
             </div>
-            {yearError && <div role="alert">{yearError}</div>}
           </>
         ) : !isYearEnd && currentChart.weekNumber ? (
           <div className="date_wrapper">
-            <span className="arrow_btn arrow_left" onClick={handlePrevWeek}>
+            <button type="button" className="arrow_btn arrow_left" onClick={handlePrevWeek} disabled={weekLoading} aria-label="Previous week">
               <LeftArrow />
-            </span>
+            </button>
             <div className="date_container">
               <MyDatePicker
+                disabled={weekLoading}
                 mostRecentWeek={value}
                 value={changedWeek ? getDateByWeekIndex(changedWeek.week.toString(), changedWeek.year) : value}
                 handleChange={handleChange}
@@ -337,12 +364,20 @@ const SingleChartPage: React.FC<{
               </Typography.Text>
 
             </div>
-            <span className={`arrow_btn arrow_right${!canGoNext ? ' disabled' : ''}`} onClick={handleNextWeek}>
+            <button type="button" className="arrow_btn arrow_right" onClick={handleNextWeek} disabled={weekLoading || !canGoNext} aria-label="Next week">
               <LeftArrow />
-            </span>
+            </button>
           </div>
         ) : null}
       </div>
+      {chartError && (
+        <div className="chart_notice">
+          <div className="chart_notice_message" role="alert">{chartError}</div>
+          <button type="button" className="chart_notice_close" onClick={() => setChartError('')} aria-label="Dismiss chart notification">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+      )}
       {/* Video Modal */}
       {modalOpen && vidToPlay && (
         <div className="video_modal_overlay" onClick={() => setModalOpen(false)}>
@@ -361,7 +396,7 @@ const SingleChartPage: React.FC<{
         </div>
       )}
       <div className="page_table">
-        {yearLoading ? <div className="chart_spinner" role="status" aria-label="Loading chart" /> : <TableContentLayout columns={CHART_HEADER} data={tableData} />}
+        {yearLoading || weekLoading ? <div className="chart_spinner" role="status" aria-label="Loading chart" /> : <TableContentLayout columns={CHART_HEADER} data={tableData} />}
       </div>
     </SingleChartPageStyling>
   );
@@ -371,6 +406,60 @@ const SingleChartPageStyling = styled.div`
   max-width: 1280px;
   width: 95%;
   margin: 0 auto;
+
+  .chart_notice {
+    position: fixed;
+    right: 24px;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    z-index: 1200;
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    width: min(400px, calc(100vw - 32px));
+    padding: 16px 16px 16px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-left: 3px solid ${Theme.colorPalette.ttcYellow};
+    border-radius: 8px;
+    background: ${Theme.colorPalette.ttcBlack};
+    color: ${Theme.colorPalette.white};
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    font: 500 1rem/1.5 'Host Grotesk', sans-serif;
+
+    ${media.mobileLarge`
+      right: 16px;
+      bottom: max(16px, env(safe-area-inset-bottom));
+    `}
+  }
+
+  .chart_notice_message {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chart_notice_close {
+    display: grid;
+    place-items: center;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    margin: -4px -4px -4px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: ${Theme.colorPalette.white};
+    font: 24px/1 'Host Grotesk', sans-serif;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    &:focus-visible {
+      outline: 2px solid ${Theme.colorPalette.ttcYellow};
+      outline-offset: 2px;
+    }
+  }
 
   .charts_menu {
     display: flex;
