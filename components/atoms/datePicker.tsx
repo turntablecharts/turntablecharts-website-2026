@@ -1,6 +1,5 @@
 import * as React from "react";
 import { styled } from "@mui/material/styles";
-import TextField from "@mui/material/TextField";
 import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { PickersDay, PickersDayProps } from "@mui/x-date-pickers/PickersDay";
@@ -53,7 +52,7 @@ export default function CustomDay({
   yearOnly?: boolean;
   disabled?: boolean;
 }) {
-  // const [value, setValue] = React.useState<Date | null>(new Date());
+  const [anchorEl, setAnchorEl] = React.useState<HTMLSpanElement | null>(null);
 
   const renderWeekPickerDay = (
     date: Date,
@@ -85,9 +84,6 @@ export default function CustomDay({
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>
       <DesktopDatePicker
-        // displayStaticWrapperAs="desktop"
-        // label="Week picker"
-        className="datepicker"
         value={value}
         disabled={disabled}
         {...(yearOnly ? { views: ["year" as const], openTo: "year" as const, inputFormat: "yyyy" } : {})}
@@ -96,12 +92,13 @@ export default function CustomDay({
         }}
         renderDay={yearOnly ? undefined : renderWeekPickerDay}
         renderInput={(params) => (
-          <TextField {...params} inputProps={{ ...params.inputProps, tabIndex: -1 }} />
+          <span ref={setAnchorEl} className="datepicker">
+            {params.InputProps?.endAdornment}
+          </span>
         )}
         maxDate={yearOnly ? mostRecentWeek! : endOfWeek(mostRecentWeek!, { weekStartsOn: 5 })}
-        // inputFormat="'Week of' MMM d"
-        // mask=""
         PopperProps={{
+          anchorEl,
           placement: 'bottom',
           popperOptions: {
             modifiers: [

@@ -463,24 +463,16 @@ const SingleChartPageStyling = styled.div`
         `}
 
         .datepicker {
-          width: auto;
+          display: inline-flex;
 
-          .MuiInputBase-root {
+          .MuiInputAdornment-root {
+            margin: 0;
+          }
+
+          .MuiIconButton-root {
+            margin: 0;
+            width: 40px;
             height: 40px;
-          }
-
-          input {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            padding: 0;
-            opacity: 0;
-            pointer-events: none;
-          }
-
-          /* Hide the outline border */
-          fieldset {
-            display: none;
           }
 
           svg {
@@ -497,16 +489,6 @@ const SingleChartPageStyling = styled.div`
         .datepicker {
           flex: 0 0 auto;
           width: 44px;
-
-          .MuiInputBase-root {
-            width: 44px;
-            padding: 0;
-            justify-content: center;
-          }
-
-          .MuiInputAdornment-root {
-            margin: 0;
-          }
         }
       }
     }
