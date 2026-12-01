@@ -61,6 +61,18 @@ const CHART_HEADER = {
   },
 };
 
+const YEAR_END_CHART_HEADER = {
+  ...CHART_HEADER,
+  lastWeek: {
+    ...CHART_HEADER.lastWeek,
+    label: (
+      <span className="spantitle" title="Last year">
+        Last Yr
+      </span>
+    ),
+  },
+};
+
 export const getStaticProps: GetStaticProps = async (context) => {
   const chartId = context.params?.chartId;
 
@@ -396,7 +408,7 @@ const SingleChartPage: React.FC<{
         </div>
       )}
       <div className="page_table">
-        {yearLoading || weekLoading ? <div className="chart_spinner" role="status" aria-label="Loading chart" /> : <TableContentLayout columns={CHART_HEADER} data={tableData} />}
+        {yearLoading || weekLoading ? <div className="chart_spinner" role="status" aria-label="Loading chart" /> : <TableContentLayout columns={isYearEnd ? YEAR_END_CHART_HEADER : CHART_HEADER} data={tableData} />}
       </div>
     </SingleChartPageStyling>
   );
