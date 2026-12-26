@@ -115,4 +115,6 @@ function useMediaQuery(query: string): boolean {
   return matches;
 }
 
+export const formatSeconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
+
 export default useMediaQuery;
