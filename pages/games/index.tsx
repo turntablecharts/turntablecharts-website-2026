@@ -18,6 +18,12 @@ const games = [
     href: '/games/chart-search',
     category: 'Word game',
   },
+  {
+    title: 'Chart Trivia',
+    description: 'Answer music questions against the clock and climb the leaderboard.',
+    href: '/games/trivia',
+    category: 'Trivia quiz',
+  },
 ];
 
 const GamesPage = () => (
