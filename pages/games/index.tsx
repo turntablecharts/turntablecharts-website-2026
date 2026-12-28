@@ -19,7 +19,7 @@ const games = [
     category: 'Word game',
   },
   {
-    title: 'Chart Trivia',
+    title: 'TurnTable Trivia',
     description: 'Answer music questions against the clock and climb the leaderboard.',
     href: '/games/trivia',
     category: 'Trivia quiz',

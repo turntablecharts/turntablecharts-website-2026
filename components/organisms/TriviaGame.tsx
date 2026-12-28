@@ -14,8 +14,12 @@ import { formatSeconds } from 'utility/helpers';
 type Screen = 'start' | 'question' | 'saving' | 'taken' | 'failed' | 'outdated' | 'result' | 'leaderboard';
 
 const MAX_NAME_LENGTH = 100;
+const LOCKED_STATUS = 423;
+const MAX_RETRIES = 3;
 const NEXT_QUESTION_DELAY_MS = 500;
 const TICK_MS = 100;
+
+const isLocked = (error: unknown) => axios.isAxiosError(error) && error.response?.status === LOCKED_STATUS;
 
 const optionsOf = (question: QuizQuestion): { letter: QuizOption; text: string }[] => [
   { letter: 'A', text: question.optionA },
@@ -26,7 +30,12 @@ const optionsOf = (question: QuizQuestion): { letter: QuizOption; text: string }
 
 const TriviaGame = () => {
   const queryClient = useQueryClient();
-  const { data, isLoading, isError, refetch } = useQuery('quiz-questions', getQuizQuestions, { refetchOnWindowFocus: false });
+  const { data, error, isLoading, isError, isFetching, refetch } = useQuery('quiz-questions', getQuizQuestions, {
+    refetchOnWindowFocus: false,
+    retry: (failures, reason) => !isLocked(reason) && failures < MAX_RETRIES,
+  });
+  const locked = isLocked(error);
+  const opensAt = axios.isAxiosError(error) ? (error.response?.data as { opensAt?: string } | undefined)?.opensAt : undefined;
 
   const [screen, setScreen] = useState<Screen>('start');
   const [name, setName] = useState('');
@@ -40,7 +49,7 @@ const TriviaGame = () => {
   const [result, setResult] = useState<QuizResult | null>(null);
 
   const startedAt = useRef(0);
-  const locked = useRef(false);
+  const answered = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
@@ -53,7 +62,7 @@ const TriviaGame = () => {
   useEffect(() => {
     if (!isQuestion) return;
     startedAt.current = performance.now();
-    locked.current = false;
+    answered.current = false;
     setElapsed(0);
     setPicked(null);
   }, [isQuestion, index]);
@@ -104,8 +113,8 @@ const TriviaGame = () => {
   };
 
   const pick = (selectedOption: QuizOption) => {
-    if (locked.current) return;
-    locked.current = true;
+    if (answered.current) return;
+    answered.current = true;
     const timeTakenMs = Math.max(1, Math.round(performance.now() - startedAt.current));
     setElapsed(timeTakenMs);
     setPicked(selectedOption);
@@ -138,6 +147,14 @@ const TriviaGame = () => {
 
   const renderStartForm = () => {
     if (isLoading) return <p className="notice" role="status">Loading the questions…</p>;
+    if (locked) {
+      return (
+        <div className="notice">
+          <p className="opens">{opensAt ? `The quiz opens at ${opensAt}` : 'The quiz isn’t open yet'}</p>
+          <button type="button" className="cta" disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Checking…' : 'Check if it’s open'}</button>
+        </div>
+      );
+    }
     if (isError) {
       return (
         <div className="notice" role="alert">
@@ -167,7 +184,7 @@ const TriviaGame = () => {
           </div>
           <p id="trivia-name-error" className="error" role="alert">{nameError}</p>
         </form>
-        <p className="hint">You can play once per name. The clock starts with the first question.</p>
+        <p className="hint">The clock starts with the first question.</p>
       </>
     );
   };
@@ -182,10 +199,10 @@ const TriviaGame = () => {
           <div className="content">
             {screen === 'start' ? (
               <>
-                <h1 className="title" ref={heading} tabIndex={-1}>Chart<br /><em>Trivia</em></h1>
-                <p className="intro">How well do you know the music? Get the most right to top the leaderboard. If it’s a tie, the fastest player wins.</p>
+                <h1 className="title" ref={heading} tabIndex={-1}>TurnTable<br /><em>Trivia</em></h1>
+                <p className="intro"><strong>How well do you know NG music?</strong><br />Test your knowledge. Claim a spot on the leaderboard. Fastest correct answers win!</p>
                 {renderStartForm()}
-                <button type="button" className="text_button" onClick={() => setScreen('leaderboard')}>See the leaderboard →</button>
+                {!locked && <button type="button" className="text_button" onClick={() => setScreen('leaderboard')}>See the leaderboard →</button>}
               </>
             ) : (
               <>
@@ -320,11 +337,13 @@ const GameStyling = styled.main`
   em { color: ${ttcOrange}; font-style: normal; }
 
   .play { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 72px; align-items: center; }
-  .title { font-size: clamp(60px, 10vw, 124px); line-height: 0.9; letter-spacing: -0.01em; text-transform: uppercase; }
+  .title { font-size: min(7.8vw, 100px); line-height: 0.9; letter-spacing: -0.01em; text-transform: uppercase; }
   .intro { max-width: 520px; margin-top: 24px; color: #c4c4c4; font-size: 18px; overflow-wrap: break-word; }
+  .intro strong { color: ${white}; }
   .hint { margin-top: 20px; color: #aaa; font-size: 14px; }
   .notice { margin-top: 36px; color: #c4c4c4; }
   .notice .cta { margin-top: 16px; }
+  .opens { color: ${white}; font-size: 28px; font-weight: 700; line-height: 1.2; }
 
   form { max-width: 620px; margin-top: 36px; }
   .content form { max-width: 520px; }
@@ -403,6 +422,7 @@ const GameStyling = styled.main`
   ${media.mobileLarge`
     padding: 98px 20px 56px;
     .play { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+    .title { font-size: min(14.5vw, 100px); }
     .record { order: -1; }
     .options { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .result { grid-template-columns: minmax(0, 1fr); gap: 40px; }
