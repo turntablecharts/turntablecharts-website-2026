@@ -6,6 +6,11 @@ export const getQuizQuestions = async () => {
   return response.data;
 };
 
+export const setQuizOpen = async (code: string, isOpen: boolean) => {
+  const response = await TTCRequest.post<{ isOpen: boolean }>('/api/quiz/access', { code, isOpen });
+  return response.data;
+};
+
 export const submitQuizAnswers = async (submission: QuizSubmission) => {
   const response = await TTCRequest.post<QuizResult>('/api/quiz/answers', submission);
   return response.data;
